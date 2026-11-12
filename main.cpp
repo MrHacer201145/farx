@@ -1,7 +1,6 @@
 #include <llvm/IR/Module.h>
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/Function.h>
-// #include <llvm/IR/Verifier.h>
 #include <unordered_map>
 #include <unordered_set>
 #include <functional>
@@ -10,7 +9,6 @@
 #include <sstream>
 #include <random>
 #include <deque>
-// #include <stacktrace>
 #include <variant>
 
 using namespace llvm;
@@ -283,6 +281,32 @@ class Farx {
             _exit_namespace(name);
         }
 
+        // Only used as a macros...
+        inline void var_stmt(Type* _type, std::string name, Value*& ptr) {
+            Value* value;
+            pos--;
+
+            while (peek().second != ";") {
+                name = consume("null", "Expected name").second;
+                consume("OP"); // =
+                value = parse_expr(0)();
+
+                if (!builder) {
+                    Constant* init_val = dyn_cast<Constant>(value);
+                    ptr = new GlobalVariable(*module, _type, false, GlobalVariable::ExternalLinkage,
+                    init_val ? init_val : Constant::getNullValue(_type), name);
+                    name = _make_name(name);
+                } else {
+                    ptr = builder->CreateAlloca(_type, nullptr, name);
+                    builder->CreateStore(value, ptr);
+                }
+                scope[name] = {ptr, _type, false};
+                if (peek().second == ",") {
+                    consume(); // ,
+                }
+            }
+        }
+
         void fn_stmt() {
             bool no_args = false;
             std::string func_name = consume("IDENT", "Expected name of the new function").second;
@@ -551,7 +575,9 @@ class Farx {
                     return ConstantInt::get(types["int"], num);
                 };
             } else if (kind == "STR") {
-                left = [this, val]() { return _emit_string(val); };
+                left = [this, val]() { 
+                    return _emit_string(val); 
+                };
             } else if (kind == "IDENT") {
                 if (peek().second == "[") {
                     Value* gep = _parse_index(scope[val].first);
@@ -594,10 +620,12 @@ class Farx {
             }
             while (peek().first == "OP") {
                 std::string op_val = peek().second;
-                if (!op_handlers.count(op_val)) break;
+                if (!op_handlers.count(op_val)) 
+                    break;
                 int prec = op_handlers[op_val].first;
                 OpHandler handler = op_handlers[op_val].second;
-                if (prec < min_prec) break;
+                if (prec < min_prec) 
+                    break;
 
                 consume(); // Op
 
@@ -629,22 +657,9 @@ class Farx {
                 if (peek().second == ";") {
                     // Prototype
                     ptr = builder->CreateAlloca(_type, nullptr, name);
+                    scope[name] = {ptr, _type, false};
                 } else if (peek().second == "=") {
-                    // Declaration
-                    consume("OP"); // =
-                    
-                    Value* value = parse_expr(0)();
-
-                    if (!builder) {
-                        Constant* init_val = dyn_cast<Constant>(value);
-                        ptr = new GlobalVariable(*module, _type, false, GlobalVariable::ExternalLinkage,
-                        init_val ? init_val : Constant::getNullValue(_type), name);
-                        name = _make_name(name);
-                    } else {
-                        ptr = builder->CreateAlloca(_type, nullptr, name);
-                        builder->CreateStore(value, ptr);
-                    }
-
+                    var_stmt(_type, name, ptr);
                 } else {
                     consume("LBRACKET"); // [
                     Value* index_val = parse_expr(0)();
@@ -652,9 +667,8 @@ class Farx {
 
                     _type = ArrayType::get(_type, cast<ConstantInt>(index_val)->getZExtValue());
                     ptr = builder->CreateAlloca(_type, nullptr, name);
+                    scope[name] = {ptr, _type, false};
                 }
-
-                scope[name] = {ptr, _type, false};
             } else if (kind == "IDENT" && scope.count(val)) {
                 if (peek().first == "LBRACKET") {
                     Value* item_ptr = _parse_index(scope[val].first);
@@ -753,12 +767,14 @@ class Farx {
             cur_nmsp += name;
         }
 
+        // Adds current namespaces to the "name"
         inline std::string _make_name(std::string name) {
             if (cur_nmsp != "")
                 return cur_nmsp + "::" + name;
             return name;
         }
         
+        // Exits from one namespace
         inline void _exit_namespace(std::string name) {
             std::string suffix = "::" + name;
             if (cur_nmsp.length() >= suffix.length()) {
@@ -789,7 +805,6 @@ int main(int argc, char **argv) {
         for (int i = 1; i < argc; i++) {
             run_file(argv[i], compiler);
         }
-        // verifyModule(*compiler.module, &llvm::errs()); good for debug
     } else {
         std::cout << "Usage: ./farx <your files>" << std::endl;
     }
