@@ -43,7 +43,7 @@ class Farx {
         std::unordered_map<std::string, std::function<Value*()>> pre_ops;
 
         Function* cur_func;
-        std::string cur_nmsp;
+        std::string cur_nmsp; // We store current namespace in the string, for example "foo::bar"
 
         std::unordered_map<std::string, triple<Value*, Type*, bool>> scope;
         std::unordered_map<std::string, Function*> funcs;
@@ -165,9 +165,8 @@ class Farx {
             _set_namespace(name);
 
             consume("LBRACE", "Expected '{' at the start of the '" + name + "' body block");
-            while (peek().first != "RBRACE") {
+            while (peek().first != "RBRACE")
                 parse_stmt();
-            }
             consume("RBRACE", "Expected '}' at the end of the '" + name + "' body block");
 
             _exit_namespace(name);
@@ -239,9 +238,8 @@ class Farx {
 
             builder->SetInsertPoint(body);
             consume("LBRACE", "Expected '{' at the start of the body block");
-            while (peek().first != "RBRACE") {
+            while (peek().first != "RBRACE")
                 parse_stmt();
-            }
             consume("RBRACE", "Expected '}' at the end of the body block");
 
             builder->CreateBr(cond);
@@ -301,9 +299,8 @@ class Farx {
                     builder->CreateStore(value, ptr);
                 }
                 scope[name] = {ptr, _type, false};
-                if (peek().second == ",") {
+                if (peek().second == ",")
                     consume(); // ,
-                }
             }
         }
 
@@ -372,9 +369,8 @@ class Farx {
                 }
 
                 for (const auto& var: variables_snapshot) {
-                    if (!scope.count(var.first)) {
+                    if (!scope.count(var.first))
                         scope[var.first] = var.second;
-                    }
                 }
 
                 consume("LBRACE", "Expected '{' at the start of the function body block"); // {
@@ -421,9 +417,8 @@ class Farx {
             if (peek().second == "else") {
                 consume(); // else
                 consume("LBRACE", "Expected '{' at the start of 'else' body block");
-                while (peek().first != "RBRACE") {
+                while (peek().first != "RBRACE")
                     parse_stmt();
-                }
                 consume("RBRACE", "Expected '}' at the end of 'else' body block");
             }
             builder->CreateBr(merge);
@@ -439,13 +434,10 @@ class Farx {
 
         token consume(std::string expected="null", std::string err_msg="null") {
             token tok = peek();
-            // std::cerr << std::stacktrace::current()[1] << std::endl; <--- if need debug
         
-            if (expected != "null") { // I dont trust nullptr here
-                if (tok.first != expected) {
+            if (expected != "null") // I dont trust nullptr here
+                if (tok.first != expected)
                     error_msg(err_msg, pos);
-                }
-            }
             pos++;
             return tok;
         }
@@ -463,17 +455,15 @@ class Farx {
                 if (c == '"') {
                     current += '"';
                     str = !str;
-                } else if (c == '/' && text[i+1] == '/') {
-                    while (text[i] != '\n') { // Comments
+                } else if (c == '/' && text[i+1] == '/') { // If it's a comment
+                    while (text[i] != '\n') // Skip tokens until next line starts
                         i++;
-                    }
-                } else if (c == ':' && text[i+1] == ':') {
-                    current += "::";
+                } else if (c == ':' && text[i+1] == ':') { // If it's a scopre resolution operator
+                    current += "::"; // Add "::" to current token
                     i++;
-                } else if (solo_tokens.count(c) && !str) {
-                    if (current != "") {
-                        tokens.push_back(current);
-                    }
+                } else if (solo_tokens.count(c) && !str) { // If it's not a solo token, and NOT a string
+                    if (current != "") // If current string is not empty
+                        tokens.push_back(current); // Add current string to tokens list
                     current.clear();
 
                     current += c;
@@ -485,16 +475,15 @@ class Farx {
                     current.clear();
                 } else {
                     if (!str) {
-                        if (!skip_tokens.count(c)) {
-                            current += c;
-                        }
+                        if (!skip_tokens.count(c)) // If it's not a symbol, that should be skipped
+                            current += c; // Add current symbol to the token's string
                     } else {
                         current += c;
                     }
                 }
             }
 
-            if (current != "" && current != " ") { // If it is an empty token - skip
+            if (current != "" && current != " ") { // If it is an empty token -> skip
                 tokens.push_back(current);
             }
 
@@ -503,27 +492,28 @@ class Farx {
 
         toklist parse_tokens(std::deque<std::string> tokens) {
             std::deque<std::pair<std::string, std::string>> parsed_tokens;
-            int skip = 0;
+            int skip = 0; // Number of tokens, that need to be skipped
             int pos = 0;
             for (auto& token: tokens) {
                 if (skip) {
                     skip--;
                 } else {
-                    if (ops.count(token + tokens[pos + 1])) {
+                    if (ops.count(token + tokens[pos + 1])) { // If it's a double-char operator
                         parsed_tokens.push_back({"OP", token+tokens[pos+1]});
                         skip++;
-                    } else if (ops.count(token)) {
+                    } else if (ops.count(token)) { // If it's a one-char operator
                         parsed_tokens.push_back({"OP", token});
-                    } else if (keywords.count(token)) {
+                    } else if (keywords.count(token)) { // If it's a keyword
                         parsed_tokens.push_back({"KEYWORD", token});
-                    } else if (token[0] == '"') {
-                        token.erase(0, 1); token.erase(token.length() - 1, token.length());
+                    } else if (token[0] == '"') { // If it's a string, remove '"' symbol at the start and at the end of string
+                        token.erase(0, 1); // Remove first '"'
+                        token.erase(token.length() - 1, token.length()); // Remove second '"'
                         parsed_tokens.push_back({"STR", token});
                     } else if (special_tokens.count(token)) {
                         parsed_tokens.push_back({special_tokens[token], token});
                     } else {
                         try {
-                            int _ = std::stoi(token); //! Will be replaced (or not) with other way to check if its digit
+                            int _ = std::stoi(token); //! I don't know, hot to check if it's not a number
                             parsed_tokens.push_back({"NUMBER", token});
                         } catch (...) {
                             parsed_tokens.push_back({"IDENT", token});
@@ -711,13 +701,13 @@ class Farx {
 
         // Other things...
         inline Value* _load_var(std::string name) {
-            if (!scope.count(name)) error_msg("Usage of undeclared variable: '" + name + "'", pos);
+            if (!scope.count(name)) 
+                error_msg("Usage of undeclared variable: '" + name + "'", pos);
             Type* _type = scope[name].second;
             Value* ptr = scope[name].first;
             bool is_local = scope[name].third;
-            if (is_local) {
+            if (is_local)
                 return ptr;
-            }
             return builder->CreateLoad(_type, ptr, name.c_str());
         }
 
@@ -752,7 +742,6 @@ class Farx {
         }
         
         inline Type* _parse_pointer(Type* _type) {
-            int ptrs = 0;
             while (peek().second == "*") {
                 consume(); // *
                 _type = PointerType::get(_type->getContext(), 0);
@@ -761,9 +750,8 @@ class Farx {
         }
 
         inline void _set_namespace(std::string name) {
-            if (cur_nmsp != "") {
+            if (cur_nmsp != "")
                 cur_nmsp += "::";
-            }
             cur_nmsp += name;
         }
 
@@ -777,15 +765,12 @@ class Farx {
         // Exits from one namespace
         inline void _exit_namespace(std::string name) {
             std::string suffix = "::" + name;
-            if (cur_nmsp.length() >= suffix.length()) {
+            if (cur_nmsp.length() >= suffix.length())
                 cur_nmsp = cur_nmsp.substr(0, cur_nmsp.length() - suffix.length());
-            }
-            if (cur_nmsp.length() >= 2 && cur_nmsp.substr(cur_nmsp.length() - 2) == "::") {
+            if (cur_nmsp.length() >= 2 && cur_nmsp.substr(cur_nmsp.length() - 2) == "::")
                 cur_nmsp = cur_nmsp.substr(0, cur_nmsp.length() - 2);
-            }
-            if (cur_nmsp == name) {
+            if (cur_nmsp == name) // If we leaving last namespace, we just clear namespace string
                 cur_nmsp.clear();
-            }
         }
 };
 
@@ -795,6 +780,7 @@ void run_file(std::string filename, Farx &compiler) {
     if (file.is_open()) {
         std::ostringstream ss;
         ss << file.rdbuf();
+        // Print compiled code
         std::cout << compiler.compile(ss.str()) << std::endl;
     }
 }
@@ -805,7 +791,7 @@ int main(int argc, char **argv) {
         for (int i = 1; i < argc; i++) {
             run_file(argv[i], compiler);
         }
-    } else {
+    } else { // Print usage for the compiler
         std::cout << "Usage: ./farx <your files>" << std::endl;
     }
     return 0;
