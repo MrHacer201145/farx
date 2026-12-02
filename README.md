@@ -14,7 +14,7 @@ int - int (surprise)
 int64 - long
 void - void (yeah...)
 ptr - nothing, this is a pointer to obj that can be any type
-str - char* (this is the same ptr, but just with syntax sugar)
+str - char* (same as the "ptr" type, but with other name)
 ```
 If you want more types, then just ask me in "Issues" menu, i would like to hear from someone!
 
