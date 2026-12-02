@@ -8,13 +8,11 @@ I realized it didn't really resemble C anymore, so I started developing it in a 
 The thing below shows the names of types in my language - their direct alternative in C
 
 ```
-int1 - bool
-int8 - char
-int - int (surprise)
-int64 - long
-void - void (yeah...)
-ptr - nothing, this is a pointer to obj that can be any type
-str - char* (same as the "ptr" type, but with other name)
+The same, as in C: bool, char, short, int, long, void
+Diffrent:
+    int128 - 128 byte int type
+    ptr - pointer to any type
+    str - just like "ptr"
 ```
 If you want more types, then just ask me in "Issues" menu, i would like to hear from someone!
 
