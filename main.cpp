@@ -63,10 +63,12 @@ class Farx {
             module = new Module("Farx", context);
             builder = std::make_unique<IRBuilder<>>(context);
             
-            types["int1"] = Type::getInt1Ty(context);
-            types["int8"] = Type::getInt8Ty(context);
+            types["bool"] = Type::getInt1Ty(context);
+            types["char"] = Type::getInt8Ty(context);
+            types["short"] = Type::getInt16Ty(context);
             types["int"] = Type::getInt32Ty(context);
-            types["int64"] = Type::getInt64Ty(context);
+            types["long"] = Type::getInt64Ty(context);
+            types["int128"] = Type::getInt128Ty(context);
             types["void"] = Type::getVoidTy(context);
             types["ptr"] = PointerType::get(context, 0);
             types["str"] = PointerType::get(context, 0);
