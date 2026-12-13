@@ -18,8 +18,8 @@ typedef std::deque<token> toklist;
 typedef std::function<Value*(Value*, Value*)> OpHandler;
 typedef std::function<Value*()> ExprFn;
 
-void error_msg(std::string error, int pos) {
-    std::cerr << "\033[31m" << '[' << "POS:" << pos << "] " << error << "\033[0m" << std::endl;
+void error_msg(std::string error, int line) {
+    std::cerr << "\033[31m" << '[' << "Line: " << line << "] " << error << "\033[0m" << std::endl;
     std::exit(1);
 }
 
@@ -51,15 +51,16 @@ class Farx {
 
         toklist tokens;
         int pos = 0;
+        int line = 1;
 
         std::unordered_set<char> solo_tokens = {'(', ')', ',', '[', ']', ':', ';', 
                                         '+', '-', '*', '/', '%', '^', '&', 
-                                        '~', '{', '}', '='};
-        std::unordered_set<char> skip_tokens = {'\n', '\t', ' '};
+                                        '~', '{', '}', '=', '\n'};
+        std::unordered_set<char> skip_tokens = {'\t', ' '};
         std::unordered_map<std::string, std::string> special_tokens;
 
         
-        Farx(): module(nullptr), cur_func(nullptr), cur_nmsp(""), pos(0) {
+        Farx(): module(nullptr), cur_func(nullptr), cur_nmsp(""), pos(0), line(1) {
             module = new Module("Farx", context);
             builder = std::make_unique<IRBuilder<>>(context);
             
@@ -103,10 +104,11 @@ class Farx {
             keywords["while"] = [this]() { this->while_stmt(); };
             keywords["label"] = [this]() { this->label_stmt(); };
             keywords["goto"] = [this]() { this->goto_stmt(); };
-            keywords["else"] = [this]() { error_msg("'else' cannot be used without 'if'", this->pos); };
+            keywords["else"] = [this]() { error_msg("'else' cannot be used without 'if'", this->line); };
             keywords["enum"] = [this]() { this->enum_stmt(); };
             keywords["fn"] = [this]() { this->fn_stmt(); };
             keywords["if"] = [this]() { this->if_stmt(); };
+            keywords["\n"] = [this]() { this->line++; };
 
             pre_ops["*"] = [this]() { return ptr_to(); };
             pre_ops["&"] = [this]() { return link_to(); };
@@ -143,7 +145,6 @@ class Farx {
             std::string name = consume("IDENT", "Expected name of variable to create pointer").second;
 
             Value* ptr = scope[name].first;
-            Type* _type = scope[name].second;
 
             for (int i = 0; i < links; i++) {
                 PointerType* typ = PointerType::get(context, 0);
@@ -439,7 +440,7 @@ class Farx {
         
             if (expected != "null") // I dont trust nullptr here
                 if (tok.first != expected)
-                    error_msg(err_msg, pos);
+                    error_msg(err_msg, line);
             pos++;
             return tok;
         }
@@ -500,7 +501,7 @@ class Farx {
                 if (skip) {
                     skip--;
                 } else {
-                    if (ops.count(token + tokens[pos + 1])) { // If it's a double-char operator
+                    if (pos + 1 < tokens.size() && ops.count(token + tokens[pos + 1])) { // If it's a double-char operator
                         parsed_tokens.push_back({"OP", token+tokens[pos+1]});
                         skip++;
                     } else if (ops.count(token)) { // If it's a one-char operator
@@ -578,7 +579,7 @@ class Farx {
                     }
                     left = [this, val, gep]() {
                         if (!scope.count(val)) {
-                            error_msg("Usage of undeclared variable: " + val, pos);
+                            error_msg("Usage of undeclared variable: " + val, line);
                         }
                         return this->builder->CreateLoad(types["int"], gep);
                     };
@@ -594,7 +595,7 @@ class Farx {
                     }
                     consume("RPAREN", "Expected ')' at the end of function call"); // )
                     left = [this, val, arg_fns]() {
-                        if (!funcs.count(val)) error_msg("Call to unknown function " + val, pos);
+                        if (!funcs.count(val)) error_msg("Call to unknown function " + val, line);
                         std::vector<Value*> evaled_args;
                         for (auto& fn: arg_fns) {
                             evaled_args.push_back(fn());
@@ -608,7 +609,7 @@ class Farx {
                 left = parse_expr(0);
                 consume("RPAREN", "Expected ')' at the end of expression"); // )
             } else {
-                error_msg("Unexpected Token: " + val, pos);
+                error_msg("Unexpected Token: " + val, line);
             }
             while (peek().first == "OP") {
                 std::string op_val = peek().second;
@@ -704,7 +705,7 @@ class Farx {
         // Other things...
         inline Value* _load_var(std::string name) {
             if (!scope.count(name)) 
-                error_msg("Usage of undeclared variable: '" + name + "'", pos);
+                error_msg("Usage of undeclared variable: '" + name + "'", line);
             Type* _type = scope[name].second;
             Value* ptr = scope[name].first;
             bool is_local = scope[name].third;
@@ -717,7 +718,7 @@ class Farx {
             std::vector<unsigned char> bytes(text.begin(), text.end());
             bytes.push_back(0);
 
-            ArrayType* arr_type = ArrayType::get(types["int8"], bytes.size());
+            ArrayType* arr_type = ArrayType::get(types["char"], bytes.size());
 
             std::mt19937 rng(std::random_device{}()); // we use random because... i dont know how to get hash of the string and dont add new unordered map for it
             std::uniform_int_distribution<long long> dist(0, 99999999);
@@ -765,7 +766,7 @@ class Farx {
         }
         
         // Exits from one namespace
-        inline void _exit_namespace(std::string name) {
+        inline void _exit_namespace(std::string& name) {
             std::string suffix = "::" + name;
             if (cur_nmsp.length() >= suffix.length())
                 cur_nmsp = cur_nmsp.substr(0, cur_nmsp.length() - suffix.length());
