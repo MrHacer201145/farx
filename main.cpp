@@ -142,7 +142,7 @@ class Farx {
                 links++;
             }
 
-            std::string name = consume("IDENT", "Expected name of variable to create pointer").second;
+            std::string name = consume("IDENT", "Expected variable name after '&'").second;
 
             Value* ptr = scope[name].first;
 
@@ -259,7 +259,7 @@ class Farx {
         }
 
         void goto_stmt() {
-            std::string name = consume("IDENT", "Expected name of label to do 'goto' operation").second;
+            std::string name = consume("IDENT", "Expected label name after 'goto'").second;
             builder->CreateBr(labels[name]); // goto to label with "name" in current label scope
         }
 
@@ -309,7 +309,7 @@ class Farx {
 
         void fn_stmt() {
             bool no_args = false;
-            std::string func_name = consume("IDENT", "Expected name of the new function").second;
+            std::string func_name = consume("IDENT", "Expected function name after 'fn'").second;
             func_name = _make_name(func_name);
             std::vector<std::tuple<std::string, Type*>> args;
             std::vector<Type*> arg_types;
@@ -328,7 +328,7 @@ class Farx {
 
                     arg_type = _parse_pointer(arg_type);
 
-                    std::string arg_name = consume("IDENT", "Expected name of the argument").second;
+                    std::string arg_name = consume("IDENT", "Expected parameter name after type").second;
                     args.push_back({arg_name, arg_type});
                     if (peek().first == "COMMA") {
                         consume(); // ,
@@ -640,11 +640,12 @@ class Farx {
                 builder->CreateStore(val, obj);
             }
 
+            // Variable declaration
             if (kind == "IDENT" && types.count(val)) {
                 Type* _type = types[val];
                 _type = _parse_pointer(_type);
 
-                std::string name = consume("IDENT").second;
+                std::string name = consume("IDENT", "Expected variable name").second;
                 Value* ptr;
 
                 if (peek().second == ";") {
